@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nuclide-workbench"
+version = "1.0.0"
+description = "Unified offline security workbench consolidating ABLATION binary RE triage, KEVLAR MCP firewall auditing, CEROTTO SHA-384 forensic ledgers, CryptoGate CNSA 2.0 CBOM/SARIF scanning, and Operational Metacognition Kloster gating."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Proprietary - Nuclide Research Commercial License"}
+authors = [
+    {name = "Nicholas Michael Kloster", email = "ablation@nuclide-research.com"}
+]
+keywords = [
+    "security",
+    "reverse-engineering",
+    "mcp-firewall",
+    "forensics",
+    "cnsa-2.0",
+    "cbom",
+    "sarif",
+    "ed25519",
+    "offline",
+]
+dependencies = []
+
+[project.optional-dependencies]
+crypto = ["cryptography>=42.0.0"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+nuclide = "nuclide_workbench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nuclide_workbench*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

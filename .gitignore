@@ -1,0 +1,31 @@
+# Python caches and build outputs
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Secrets, private keys, and customer licenses (never commit)
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.lic
+credentials.json
+secrets.yaml
+secrets.yml
+nuclide-founder/
+
+# Local runtime state and forensic case scratch directories
+.nuclide-case/
+*.log
+.DS_Store

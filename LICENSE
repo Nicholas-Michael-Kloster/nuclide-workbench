@@ -1,0 +1,23 @@
+Nuclide Workbench Commercial License
+Copyright (c) 2026 Nuclide Research (Nicholas Michael Kloster). All rights reserved.
+
+1. Scope
+Nuclide Workbench v1.0.0 is distributed as private commercial software with
+offline Ed25519 license verification and zero telemetry or phone-home requests.
+
+2. Tiers
+- Community: Built-in local evaluation and core CLI/workbench access.
+- Pro / Team / Enterprise: Activated strictly offline via a signed .lic file
+  issued by Nuclide Research for the licensed seat count and term.
+
+3. Restrictions
+No redistribution, sublicensing, or unauthorized public posting of this private
+repository or its signed customer license files is permitted without prior
+written authorization from Nuclide Research.
+
+4. Constitutional & Research Framing
+All analysis outputs are advisory computational security findings only
+(advisory_only=True, clinical_action_authorized=False, cure_claim=False,
+wet_lab_validation_required=True, sentience_claimed=False,
+zoe_clone_claimed=False, l5_agi_qualified=False). Binary triage is strictly
+read-only and never executes inspected files.
