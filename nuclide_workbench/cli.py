@@ -1,4 +1,4 @@
-"""Unified CLI entrypoint for Nuclide Workbench v1.0.0."""
+"""Unified CLI entrypoint for Nuclide Workbench v1.1.0."""
 
 from __future__ import annotations
 
@@ -14,6 +14,17 @@ from .crypto_audit import scan_crypto_path
 from .engines import discover_engines, triage_binary_file
 from .firewall_audit import audit_mcp_path, build_kevlar_launch_cmd
 from .gui_server import create_server, run_gui_self_test
+from .lab_vault import (
+    add_protected_terms,
+    approve_handoff,
+    create_cell,
+    create_roundtable,
+    init_lab,
+    list_cells,
+    prepare_handoff,
+    rehydrate_response,
+    verify_lab_egress,
+)
 from .license import load_active_license, verify_license_file
 from .metacog_gate import evaluate_metacog_gate
 
@@ -248,6 +259,91 @@ def _cmd_license(args: argparse.Namespace) -> int:
     raise ValueError(f"Unsupported license action: {args.lic_action}")
 
 
+def _read_text_or_file(text: str | None, file_path: Path | None) -> str:
+    if text is not None:
+        return text
+    if file_path is not None:
+        return Path(file_path).expanduser().resolve().read_text(encoding="utf-8")
+    raise ValueError("Provide either --text or --file.")
+
+
+def _cmd_lab(args: argparse.Namespace) -> int:
+    action = args.lab_action
+    if action == "init":
+        res = init_lab(args.lab_dir, name=args.name)
+        _print_json(res)
+        return 0
+    if action == "protect":
+        res = add_protected_terms(args.lab_dir, args.term, cell_slug=args.cell)
+        _print_json(res)
+        return 0
+    if action == "cell":
+        cell_action = args.cell_action
+        if cell_action == "create":
+            res = create_cell(
+                args.lab_dir,
+                args.slug,
+                researcher=args.researcher,
+                project=args.project,
+                focus=args.focus,
+            )
+            _print_json(res)
+            return 0
+        if cell_action == "list":
+            res = list_cells(args.lab_dir)
+            _print_json(res)
+            return 0
+        raise ValueError(f"Unsupported lab cell action: {cell_action}")
+    if action == "roundtable":
+        cell_slugs = [c.strip() for c in args.cells.split(",") if c.strip()]
+        notes_by_cell: dict[str, str] = {}
+        for item in args.note or []:
+            if "=" not in item:
+                raise ValueError(f"Invalid --note '{item}'. Expected format: cell_slug=summary")
+            c_slug, snippet = item.split("=", 1)
+            notes_by_cell[c_slug.strip()] = snippet.strip()
+        res = create_roundtable(
+            args.lab_dir,
+            args.slug,
+            cell_slugs,
+            args.topic,
+            notes_by_cell=notes_by_cell or None,
+        )
+        _print_json(res)
+        return 0
+    if action == "handoff":
+        payload_text = _read_text_or_file(args.text, args.file)
+        res = prepare_handoff(
+            args.lab_dir,
+            args.cell,
+            payload_text,
+            target_provider=args.target,
+            approve=args.approve,
+            approver=args.approver,
+        )
+        _print_json(res)
+        return 0 if res.get("residual_hits", 0) == 0 else 1
+    if action == "approve":
+        res = approve_handoff(
+            args.lab_dir,
+            args.cell,
+            args.handoff_id,
+            approver=args.approver,
+        )
+        _print_json(res)
+        return 0
+    if action == "rehydrate":
+        reply_text = _read_text_or_file(args.text, args.file)
+        res = rehydrate_response(args.lab_dir, args.cell, args.handoff_id, reply_text)
+        _print_json(res)
+        return 0
+    if action == "audit":
+        res = verify_lab_egress(args.lab_dir)
+        _print_json(res)
+        return 0 if res["valid"] else 1
+    raise ValueError(f"Unsupported lab action: {action}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nuclide",
@@ -262,7 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.set_defaults(func=_cmd_status)
 
     # gui
-    p_gui = sub.add_parser("gui", help="Launch loopback unified 4-tab desktop workbench.")
+    p_gui = sub.add_parser("gui", help="Launch loopback 5-tab desktop workbench.")
     p_gui.add_argument("--host", default="127.0.0.1", help="Loopback bind host (default: 127.0.0.1).")
     p_gui.add_argument("--port", type=int, default=8790, help="Loopback bind port (default: 8790).")
     p_gui.add_argument("--case-dir", type=Path, default=None, help="Active CEROTTO case directory.")
@@ -355,6 +451,75 @@ def build_parser() -> argparse.ArgumentParser:
     p_l_ver.add_argument("--pubkey-b64", default=None)
     p_l_ver.add_argument("--pubkey-file", type=Path, default=None)
     p_l_ver.set_defaults(func=_cmd_license)
+
+    # lab
+    p_lab = sub.add_parser("lab", help="Local-first research lab vault, isolated cells, and cloud handoff gate.")
+    lab_sub = p_lab.add_subparsers(dest="lab_action", required=True)
+
+    p_lab_init = lab_sub.add_parser("init", help="Initialize a lab vault and SHA-384 egress ledger.")
+    p_lab_init.add_argument("lab_dir", type=Path)
+    p_lab_init.add_argument("--name", default="Independent Research Lab")
+    p_lab_init.set_defaults(func=_cmd_lab)
+
+    p_lab_prot = lab_sub.add_parser("protect", help="Add lab-wide or cell-local protected IP terms (mode 0600).")
+    p_lab_prot.add_argument("lab_dir", type=Path)
+    p_lab_prot.add_argument("--term", action="append", required=True, help="Protected term to add (repeatable).")
+    p_lab_prot.add_argument("--cell", default=None, help="Optional cell slug for cell-local scope.")
+    p_lab_prot.set_defaults(func=_cmd_lab)
+
+    p_lab_cell = lab_sub.add_parser("cell", help="Create or list isolated researcher Honeycomb Cells.")
+    lab_cell_sub = p_lab_cell.add_subparsers(dest="cell_action", required=True)
+
+    p_lc_create = lab_cell_sub.add_parser("create", help="Create an isolated researcher cell.")
+    p_lc_create.add_argument("lab_dir", type=Path)
+    p_lc_create.add_argument("slug", help="Unique cell identifier.")
+    p_lc_create.add_argument("--researcher", required=True)
+    p_lc_create.add_argument("--project", required=True)
+    p_lc_create.add_argument("--focus", default="")
+    p_lc_create.set_defaults(func=_cmd_lab)
+
+    p_lc_list = lab_cell_sub.add_parser("list", help="List isolated cells in the lab.")
+    p_lc_list.add_argument("lab_dir", type=Path)
+    p_lc_list.set_defaults(func=_cmd_lab)
+
+    p_lab_rt = lab_sub.add_parser("roundtable", help="Create a Mono-sanitized cross-cell Lab Roundtable.")
+    p_lab_rt.add_argument("lab_dir", type=Path)
+    p_lab_rt.add_argument("slug", help="Unique roundtable identifier.")
+    p_lab_rt.add_argument("--cells", required=True, help="Comma-separated cell slugs (minimum 2).")
+    p_lab_rt.add_argument("--topic", required=True)
+    p_lab_rt.add_argument("--note", action="append", default=[], help="Optional cell summary as cell_slug=text.")
+    p_lab_rt.set_defaults(func=_cmd_lab)
+
+    p_lab_hnd = lab_sub.add_parser("handoff", help="Scan, tokenize, and optionally approve a selective cloud handoff.")
+    p_lab_hnd.add_argument("lab_dir", type=Path)
+    p_lab_hnd.add_argument("--cell", required=True, help="Source cell slug.")
+    p_lab_hnd.add_argument("--target", choices=("anthropic", "google", "openai", "manual"), default="manual")
+    hnd_src = p_lab_hnd.add_mutually_exclusive_group(required=True)
+    hnd_src.add_argument("--text", default=None, help="Raw local text to scan and redact.")
+    hnd_src.add_argument("--file", type=Path, default=None, help="Local UTF-8 file to scan and redact.")
+    p_lab_hnd.add_argument("--approve", action="store_true", help="Approve and log SHA-384 egress receipt.")
+    p_lab_hnd.add_argument("--approver", default="researcher", help="Human approver label.")
+    p_lab_hnd.set_defaults(func=_cmd_lab)
+
+    p_lab_app = lab_sub.add_parser("approve", help="Approve a pending handoff and write its SHA-384 egress receipt.")
+    p_lab_app.add_argument("lab_dir", type=Path)
+    p_lab_app.add_argument("--cell", required=True)
+    p_lab_app.add_argument("--handoff-id", required=True)
+    p_lab_app.add_argument("--approver", default="researcher")
+    p_lab_app.set_defaults(func=_cmd_lab)
+
+    p_lab_reh = lab_sub.add_parser("rehydrate", help="Restore placeholders in an external AI reply locally offline.")
+    p_lab_reh.add_argument("lab_dir", type=Path)
+    p_lab_reh.add_argument("--cell", required=True)
+    p_lab_reh.add_argument("--handoff-id", required=True)
+    reh_src = p_lab_reh.add_mutually_exclusive_group(required=True)
+    reh_src.add_argument("--text", default=None, help="External AI response text.")
+    reh_src.add_argument("--file", type=Path, default=None, help="Local file containing external AI response.")
+    p_lab_reh.set_defaults(func=_cmd_lab)
+
+    p_lab_aud = lab_sub.add_parser("audit", help="Verify SHA-384 egress ledger chain and 0600 vault permissions.")
+    p_lab_aud.add_argument("lab_dir", type=Path)
+    p_lab_aud.set_defaults(func=_cmd_lab)
 
     return parser
 

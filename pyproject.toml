@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nuclide-workbench"
-version = "1.0.0"
-description = "Unified offline security workbench consolidating ABLATION binary RE triage, KEVLAR MCP firewall auditing, CEROTTO SHA-384 forensic ledgers, CryptoGate CNSA 2.0 CBOM/SARIF scanning, and Operational Metacognition Kloster gating."
+version = "1.1.0"
+description = "Offline security and local-first research lab workbench: ABLATION binary RE triage, KEVLAR MCP firewall auditing, CEROTTO SHA-384 forensic ledgers, CryptoGate CNSA 2.0 CBOM/SARIF scanning, Kloster metacognitive gating, and Zoe Lab Vault selective cloud handoff."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "Proprietary - Nuclide Research Commercial License"}

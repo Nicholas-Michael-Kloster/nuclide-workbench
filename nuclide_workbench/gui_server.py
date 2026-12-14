@@ -1,4 +1,4 @@
-"""Calm Mineral-Teal Unified 4-Tab Loopback Desktop Workbench for Nuclide v1.0.0.
+"""Loopback 5-Tab Desktop Workbench for Nuclide v1.1.0.
 
 Serves a strictly loopback-only (127.0.0.1) HTML5 workbench with:
 - Zero external CDNs or remote assets
@@ -13,6 +13,7 @@ import base64
 import hashlib
 import json
 import re
+import secrets
 import tempfile
 import threading
 import urllib.request
@@ -27,6 +28,7 @@ from .case_ledger import add_event, get_case_status, init_case, verify_case
 from .crypto_audit import scan_crypto_text
 from .engines import discover_engines, triage_binary_file
 from .firewall_audit import audit_mcp_config_data, audit_mcp_path
+from .lab_vault import SUPPORTED_TARGETS, rehydrate_with_map, scan_and_redact
 from .license import load_active_license
 from .metacog_gate import evaluate_metacog_gate
 
@@ -537,6 +539,99 @@ _SCRIPT_JS: Final[str] = """
     byId("gate-output").textContent = JSON.stringify(res, null, 2);
   }
 
+  function renderLabPreview(res) {
+    var kpis = byId("lab-preview-kpis");
+    clearNode(kpis);
+    var cards = [
+      ["Redactions", String(res.redaction_count || 0)],
+      ["Residual Leaks", String(res.residual_hits || 0)],
+      ["Target", res.target_provider || "manual"],
+      ["Verifier", res.sister_verifier || "mono (2,-1)"],
+      ["Network Calls", String(res.network_calls || 0)]
+    ];
+    cards.forEach(function (pair) {
+      var box = el("div", "kpi-box");
+      box.appendChild(el("div", "kpi-label", pair[0]));
+      box.appendChild(el("div", "kpi-value", pair[1]));
+      kpis.appendChild(box);
+    });
+
+    byId("lab-preview-id").value = res.preview_id || "";
+    byId("lab-sanitized-output").textContent = res.sanitized_text || "";
+
+    var tbody = byId("lab-redaction-body");
+    clearNode(tbody);
+    var rows = res.redactions || [];
+    if (rows.length === 0) {
+      var emptyRow = el("tr");
+      var cell = el("td", "", "No sensitive spans detected.");
+      cell.colSpan = 4;
+      emptyRow.appendChild(cell);
+      tbody.appendChild(emptyRow);
+    } else {
+      rows.forEach(function (r) {
+        var tr = el("tr");
+        tr.appendChild(el("td", "mono", r.placeholder));
+        tr.appendChild(el("td", "mono", r.category));
+        tr.appendChild(el("td", "mono", r.subcategory));
+        tr.appendChild(el("td", "mono", String(r.start) + ".." + String(r.end)));
+        tbody.appendChild(tr);
+      });
+    }
+
+    var placeholders = [];
+    rows.forEach(function (r) {
+      if (placeholders.indexOf(r.placeholder) === -1) {
+        placeholders.push(r.placeholder);
+      }
+    });
+    if (placeholders.length > 0) {
+      byId("lab-response-input").value =
+        "External AI summary: Evaluate binding kinetics for " +
+        placeholders.slice(0, 3).join(", ") +
+        " before scheduling wet-lab replicate assays on " +
+        placeholders[placeholders.length - 1] + ".";
+    }
+  }
+
+  function renderLabRehydrate(res) {
+    var kpis = byId("lab-rehydrate-kpis");
+    clearNode(kpis);
+    var cards = [
+      ["Restored", String(res.restored_count || 0)],
+      ["Unresolved", String((res.unresolved_tokens || []).length)],
+      ["Mode", res.local_only ? "LOCAL ONLY" : "REMOTE"],
+      ["Network Calls", String(res.network_calls || 0)]
+    ];
+    cards.forEach(function (pair) {
+      var box = el("div", "kpi-box");
+      box.appendChild(el("div", "kpi-label", pair[0]));
+      box.appendChild(el("div", "kpi-value", pair[1]));
+      kpis.appendChild(box);
+    });
+    byId("lab-rehydrated-output").textContent = res.rehydrated_text || "";
+  }
+
+  function runLabPreview() {
+    var rawText = byId("lab-raw-input").value;
+    var rawTerms = byId("lab-protected-terms").value.trim();
+    var terms = rawTerms ? rawTerms.split(",").map(function (t) { return t.trim(); }).filter(Boolean) : [];
+    var target = byId("lab-target-provider").value || "anthropic";
+    apiRequest("/api/lab/handoff/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: rawText,
+        protected_terms: terms,
+        target_provider: target
+      })
+    })
+      .then(renderLabPreview)
+      .catch(function (err) {
+        byId("lab-sanitized-output").textContent = "Scan error: " + err.message;
+      });
+  }
+
   function refreshCase() {
     apiRequest("/api/case/status", { method: "GET" })
       .then(renderCaseStatus)
@@ -659,6 +754,36 @@ _SCRIPT_JS: Final[str] = """
           byId("gate-output").textContent = "Gate error: " + err.message;
         });
     });
+
+    byId("lab-sample-btn").addEventListener("click", function () {
+      byId("lab-target-provider").value = "anthropic";
+      byId("lab-protected-terms").value = "GENE-NOVEL-42, Independent Research Institute";
+      byId("lab-raw-input").value =
+        "Target GENE-NOVEL-42 screened against CMPD-8841 under IRB-2026-0412 at Independent Research Institute.\n" +
+        ">GENE-NOVEL-42_CDS\n" +
+        "ATGGCTAGCTAGCTAGCTAGCTAA\n" +
+        "Assay table stored at /home/researcher/assay_plate7.csv (grant R01CA248192).";
+      runLabPreview();
+    });
+
+    byId("lab-preview-btn").addEventListener("click", runLabPreview);
+
+    byId("lab-rehydrate-btn").addEventListener("click", function () {
+      var previewId = byId("lab-preview-id").value.trim();
+      var responseText = byId("lab-response-input").value;
+      apiRequest("/api/lab/handoff/rehydrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          preview_id: previewId,
+          response_text: responseText
+        })
+      })
+        .then(renderLabRehydrate)
+        .catch(function (err) {
+          byId("lab-rehydrated-output").textContent = "Re-hydrate error: " + err.message;
+        });
+    });
   }
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -715,6 +840,7 @@ def build_index_html() -> str:
         '    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="firewall">MCP Firewall (KEVLAR)</button>\n'
         '    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="forensics">Forensics (CEROTTO)</button>\n'
         '    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="crypto">Crypto &amp; PQC (CryptoGate)</button>\n'
+        '    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="lab">Lab Vault &amp; Handoff</button>\n'
         "  </nav>\n"
         '  <main class="workspace">\n'
         '    <section id="panel-re" class="tab-panel active" role="tabpanel">\n'
@@ -810,6 +936,46 @@ def build_index_html() -> str:
         "        </div>\n"
         "      </div>\n"
         "    </section>\n"
+        '    <section id="panel-lab" class="tab-panel" role="tabpanel">\n'
+        '      <h2 class="section-head">Lab Vault &amp; Selective Cloud Handoff (Sister Mono)</h2>\n'
+        '      <p class="section-sub">Scan sequences, compound IDs, IRB codes, paths, and protected terms locally on 127.0.0.1 before external AI handoff, then re-hydrate responses offline.</p>\n'
+        '      <div class="grid-2">\n'
+        '        <div class="card">\n'
+        '          <label class="field-label" for="lab-target-provider">External AI target</label>\n'
+        '          <select id="lab-target-provider">\n'
+        '            <option value="anthropic">anthropic</option>\n'
+        '            <option value="google">google</option>\n'
+        '            <option value="openai">openai</option>\n'
+        '            <option value="manual">manual</option>\n'
+        "          </select>\n"
+        '          <label class="field-label" for="lab-protected-terms">Protected terms (comma-separated)</label>\n'
+        '          <input id="lab-protected-terms" type="text" placeholder="GENE-NOVEL-42, Independent Research Institute">\n'
+        '          <label class="field-label" for="lab-raw-input">Local research text</label>\n'
+        '          <textarea id="lab-raw-input" placeholder="Paste draft assay notes, sequences, or compound IDs..."></textarea>\n'
+        '          <div class="action-row">\n'
+        '            <button id="lab-sample-btn" type="button" class="btn btn-secondary">Load Synthetic Lab Sample</button>\n'
+        '            <button id="lab-preview-btn" type="button" class="btn">Scan &amp; Sanitize</button>\n'
+        "          </div>\n"
+        '          <div id="lab-preview-kpis" class="kpi-strip"></div>\n'
+        '          <pre id="lab-sanitized-output" class="output-pre">Load synthetic sample or enter text to generate a zero-residual sanitized excerpt.</pre>\n'
+        '          <table class="data-table">\n'
+        "            <thead><tr><th>Placeholder</th><th>Category</th><th>Rule</th><th>Span</th></tr></thead>\n"
+        '            <tbody id="lab-redaction-body"><tr><td colspan="4">Redaction receipts omit raw values.</td></tr></tbody>\n'
+        "          </table>\n"
+        "        </div>\n"
+        '        <div class="card">\n'
+        '          <label class="field-label" for="lab-preview-id">Local session preview ID</label>\n'
+        '          <input id="lab-preview-id" type="text" readonly placeholder="Populated after local scan">\n'
+        '          <label class="field-label" for="lab-response-input">External AI response with placeholders</label>\n'
+        '          <textarea id="lab-response-input" placeholder="Paste external AI reply referencing [LAB_TERM_001], [CHEM_001], [BIO_SEQ_001]..."></textarea>\n'
+        '          <div class="action-row">\n'
+        '            <button id="lab-rehydrate-btn" type="button" class="btn">Re-Hydrate Locally</button>\n'
+        "          </div>\n"
+        '          <div id="lab-rehydrate-kpis" class="kpi-strip"></div>\n'
+        '          <pre id="lab-rehydrated-output" class="output-pre">Re-hydrated output restores original terms strictly on 127.0.0.1.</pre>\n'
+        "        </div>\n"
+        "      </div>\n"
+        "    </section>\n"
         "  </main>\n"
         '  <footer class="footer-bar">\n'
         f"    {PRODUCT_NAME} v{__version__} | Loopback-only offline workbench | Zero telemetry | Advisory computational security research only (advisory_only=True, clinical_action_authorized=False).\n"
@@ -821,7 +987,7 @@ def build_index_html() -> str:
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
-    """Loopback ThreadingHTTPServer holding active case directory state."""
+    """Loopback ThreadingHTTPServer holding active case directory and local preview vault."""
 
     allow_reuse_address = True
 
@@ -829,8 +995,29 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
         self.case_dir = case_dir.expanduser().resolve()
         if not (self.case_dir / "case.json").is_file():
             init_case(self.case_dir, title="Workbench Active Investigation")
+        self.lab_preview_lock = threading.Lock()
+        self.lab_preview_vault: dict[str, dict[str, Any]] = {}
+        self.lab_preview_order: list[str] = []
         self.index_html_bytes = build_index_html().encode("utf-8")
         super().__init__(server_address, WorkbenchRequestHandler)
+
+    def store_lab_preview(self, token_map: dict[str, str], meta: dict[str, Any]) -> str:
+        preview_id = f"PREV-{secrets.token_hex(6).upper()}"
+        with self.lab_preview_lock:
+            self.lab_preview_vault[preview_id] = {
+                "token_map": dict(token_map),
+                "meta": dict(meta),
+            }
+            self.lab_preview_order.append(preview_id)
+            while len(self.lab_preview_order) > 64:
+                evict = self.lab_preview_order.pop(0)
+                self.lab_preview_vault.pop(evict, None)
+        return preview_id
+
+    def get_lab_preview(self, preview_id: str) -> dict[str, Any] | None:
+        with self.lab_preview_lock:
+            entry = self.lab_preview_vault.get(preview_id)
+            return dict(entry) if entry is not None else None
 
 
 class WorkbenchRequestHandler(BaseHTTPRequestHandler):
@@ -981,6 +1168,63 @@ class WorkbenchRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(result)
                 return
 
+            if route == "/api/lab/handoff/preview":
+                text = str(body.get("text", ""))
+                raw_terms = body.get("protected_terms", [])
+                if isinstance(raw_terms, str):
+                    terms = [t.strip() for t in raw_terms.split(",") if t.strip()]
+                elif isinstance(raw_terms, list):
+                    terms = [str(t).strip() for t in raw_terms if str(t).strip()]
+                else:
+                    raise ValueError("'protected_terms' must be a list of strings")
+                target_provider = str(body.get("target_provider", "manual")).strip().lower() or "manual"
+                if target_provider not in SUPPORTED_TARGETS:
+                    raise ValueError(
+                        f"Unsupported target_provider '{target_provider}'. Allowed: {sorted(SUPPORTED_TARGETS)}"
+                    )
+                scan = scan_and_redact(text, protected_terms=terms)
+                preview_id = self.server.store_lab_preview(
+                    scan["token_map"],
+                    {
+                        "target_provider": target_provider,
+                        "sanitized_sha384": scan["sanitized_sha384"],
+                    },
+                )
+                self._send_json(
+                    {
+                        "preview_id": preview_id,
+                        "target_provider": target_provider,
+                        "sanitized_text": scan["sanitized_text"],
+                        "redactions": scan["redactions"],
+                        "redaction_count": scan["redaction_count"],
+                        "category_counts": scan["category_counts"],
+                        "raw_sha384": scan["raw_sha384"],
+                        "sanitized_sha384": scan["sanitized_sha384"],
+                        "residual_hits": scan["residual_hits"],
+                        "sister_verifier": scan["sister_verifier"],
+                        "local_only": True,
+                        "network_calls": 0,
+                        "constitutional": scan["constitutional"],
+                    }
+                )
+                return
+
+            if route == "/api/lab/handoff/rehydrate":
+                preview_id = str(body.get("preview_id", "")).strip()
+                if not preview_id:
+                    raise ValueError("Missing required 'preview_id' field")
+                entry = self.server.get_lab_preview(preview_id)
+                if entry is None:
+                    self._send_json(
+                        {"error": f"Unknown preview_id '{preview_id}'. Run local scan first."},
+                        HTTPStatus.NOT_FOUND,
+                    )
+                    return
+                response_text = str(body.get("response_text", ""))
+                restored = rehydrate_with_map(response_text, entry["token_map"])
+                self._send_json({"preview_id": preview_id, **restored})
+                return
+
             self._send_json({"error": f"Unknown route: {route}"}, HTTPStatus.NOT_FOUND)
         except FileNotFoundError as exc:
             self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
@@ -1113,6 +1357,51 @@ def run_gui_self_test() -> dict[str, Any]:
             checks["api_gate_eval_ok"] = (
                 gate_res.get("a_tau") == 3
                 and gate_res.get("decision") in ("LOCAL_EXECUTE", "ESCALATE_HIGHER_TIER", "ABSTAIN_AND_WIDEN")
+            )
+
+            lab_sample_text = (
+                "Target GENE-NOVEL-42 tested with CMPD-8841 under IRB-2026-0412.\n"
+                ">GENE-NOVEL-42_CDS\n"
+                "ATGGCTAGCTAGCTAGCTAGCTAA\n"
+                "Data path: /home/researcher/assay_plate7.csv"
+            )
+            lab_prev = _post_json(
+                "/api/lab/handoff/preview",
+                {
+                    "text": lab_sample_text,
+                    "protected_terms": ["GENE-NOVEL-42"],
+                    "target_provider": "anthropic",
+                },
+            )
+            sanitized_preview = str(lab_prev.get("sanitized_text", ""))
+            checks["api_lab_handoff_ok"] = (
+                bool(lab_prev.get("preview_id"))
+                and lab_prev.get("residual_hits") == 0
+                and lab_prev.get("redaction_count", 0) >= 5
+                and "GENE-NOVEL-42" not in sanitized_preview
+                and "CMPD-8841" not in sanitized_preview
+                and "IRB-2026-0412" not in sanitized_preview
+                and "/home/researcher/assay_plate7.csv" not in sanitized_preview
+            )
+
+            placeholders_by_cat = {
+                r["category"]: r["placeholder"] for r in lab_prev.get("redactions", [])
+            }
+            lab_term_ph = placeholders_by_cat.get("CUSTOM_PROTECTED_TERM", "[LAB_TERM_001]")
+            chem_ph = placeholders_by_cat.get("CHEM_IDENTIFIER", "[CHEM_001]")
+            lab_reh = _post_json(
+                "/api/lab/handoff/rehydrate",
+                {
+                    "preview_id": lab_prev.get("preview_id", ""),
+                    "response_text": f"Re-evaluate {lab_term_ph} docking against {chem_ph}.",
+                },
+            )
+            rehydrated_text = str(lab_reh.get("rehydrated_text", ""))
+            checks["api_lab_rehydrate_ok"] = (
+                lab_reh.get("restored_count", 0) >= 2
+                and lab_reh.get("network_calls") == 0
+                and "GENE-NOVEL-42" in rehydrated_text
+                and "CMPD-8841" in rehydrated_text
             )
 
             all_passed = all(checks.values())

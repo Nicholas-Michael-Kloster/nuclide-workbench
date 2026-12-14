@@ -1,16 +1,17 @@
-# Nuclide Workbench v1.0.0
+# Nuclide Workbench v1.1.0
 
-Unified offline security CLI, loopback desktop workbench, Ed25519 license verifier, and deterministic release packager built by Nuclide Research.
+Offline security CLI, loopback 5-tab desktop workbench, local-first research lab vault, Ed25519 license verifier, and reproducible release packager by Nuclide Research.
 
-Nuclide Workbench consolidates five security and research engines into one Python 3 application with zero external CDNs, zero telemetry, and strict loopback isolation:
+Zero external CDNs, zero telemetry, zero silent network calls.
 
-| Engine | Role in Nuclide Workbench | Standalone Fallback |
+| Module | Role | Standalone Behavior |
 | --- | --- | --- |
 | **ABL∀TION** | Binary reverse-engineering triage (37+ ISAs when local engine is installed) | Read-only ELF, PE, Mach-O, WASM, and DEX header, SHA-256/SHA-384, and Shannon entropy inspection |
-| **KEVLAR** | MCP stdio CDR firewall proxy and static configuration auditor | Zero-dependency `mcp_config.json` security auditor (`FW-001` through `FW-007`) and proxy command builder |
-| **CEROTTO** | Incident-response forensic case store | SHA-384 hash-chained append-only forensic case ledger with artifact receipt verification |
-| **CryptoGate** | CNSA 2.0 post-quantum readiness, CycloneDX 1.5 CBOM, and SARIF 2.1.0 scanning | Built-in static CNSA 2.0 rule engine emitting CycloneDX 1.5 CBOM and SARIF 2.1.0 |
-| **Metacog Gate** | Operational Metacognition Kloster `A_tau(p)` / `K_phi(p)` local-vs-escalate gate | Exact sorted-knot Lebesgue layer-cake quadrature in pure Python stdlib |
+| **KEVLAR** | MCP stdio CDR firewall proxy and static configuration auditor | Static `mcp_config.json` auditor (`FW-001` through `FW-007`) and proxy command builder |
+| **CEROTTO** | Forensic case store | SHA-384 hash-chained append-only ledger with artifact receipt verification |
+| **CryptoGate** | CNSA 2.0 readiness, CycloneDX 1.5 CBOM, and SARIF 2.1.0 scanning | Static CNSA 2.0 rule engine emitting CycloneDX 1.5 CBOM and SARIF 2.1.0 |
+| **Metacog Gate** | Kloster `A_tau(p)` / `K_phi(p)` local-vs-escalate gate | Exact sorted-knot Lebesgue layer-cake quadrature in Python stdlib |
+| **Lab Vault** | Local-first research lab isolation and selective cloud handoff gate | Per-researcher Honeycomb Cells, 9-Sister deterministic routing, Sister Mono `(2,-1)` IP scanner/tokenizer, sanitized Lab Roundtables, SHA-384 egress ledger, offline response re-hydration |
 
 ## Architecture
 
@@ -19,83 +20,113 @@ Nuclide Workbench consolidates five security and research engines into one Pytho
         |
         v
 nuclide_workbench/
-  |-- cli.py              Unified subcommands (status, gui, re, firewall, case, crypto, gate, license)
-  |-- gui_server.py       Loopback 127.0.0.1:8790 4-tab workbench (strict SHA-256 CSP, zero CDN, single <script>)
-  |-- engines.py          Local sibling auto-discovery + read-only binary RE triage (never executes files)
-  |-- firewall_audit.py   Static MCP config auditor + KEVLAR strict proxy launcher bridge
-  |-- case_ledger.py      CEROTTO-aligned SHA-384 hash-chained forensic case ledger + report exporter
-  |-- crypto_audit.py     CNSA 2.0 static scanner + CycloneDX 1.5 CBOM & SARIF 2.1.0 emitters
-  |-- metacog_gate.py     Exact A_tau(p) & sorted-knot K_phi(p) evaluator + zoe-metacog-gate cross-check
-  |-- license.py          Offline Ed25519 license verifier (cryptography + pure-Python RFC 8032 fallback)
+  |-- cli.py              Subcommands: status, gui, re, firewall, case, crypto, gate, license, lab
+  |-- gui_server.py       Loopback 127.0.0.1:8790 5-tab workbench (SHA-256 CSP, zero CDN, single <script>)
+  |-- lab_vault.py        Zoe Lab Vault: isolated cells, 9-Sister router, Mono IP redactor, egress ledger, re-hydrator
+  |-- engines.py          Local sibling discovery + read-only binary RE triage (never executes files)
+  |-- firewall_audit.py   Static MCP config auditor + KEVLAR proxy command builder
+  |-- case_ledger.py      CEROTTO-aligned SHA-384 hash-chained ledger + JSON/Markdown exporter
+  |-- crypto_audit.py     CNSA 2.0 static scanner + CycloneDX 1.5 CBOM and SARIF 2.1.0 emitters
+  |-- metacog_gate.py     Exact A_tau(p) and sorted-knot K_phi(p) evaluator
+  |-- license.py          Offline Ed25519 license verifier (cryptography + stdlib RFC 8032 fallback)
 
 scripts/
-  |-- nuclide_keygen.py   Offline founder Ed25519 keypair initializer (~/.config/nuclide-founder/) & .lic signer
-  |-- package_release.py  Deterministic offline release packager (dist/nuclide-workbench-1.0.0-offline.tar.gz)
+  |-- nuclide_keygen.py   Offline Ed25519 keypair initializer (~/.config/nuclide-founder/) and .lic signer
+  |-- package_release.py  Deterministic offline release packager (dist/nuclide-workbench-1.1.0-offline.tar.gz)
 ```
 
-## Quickstart CLI Commands
+## CLI Reference
 
 ```bash
-# Check license status, local sibling engine health, and invariants
-nuclide status
-nuclide status --json
-
-# Launch the loopback-only 4-tab desktop workbench (http://127.0.0.1:8790/)
+# Status and loopback GUI
+nuclide status [--json]
 nuclide gui --port 8790
-
-# Run the automated loopback HTTP, strict CSP, and API self-test
 nuclide gui --self-test
 
-# Read-only binary RE header, SHA-256/SHA-384, and entropy triage (never executes files)
+# Binary RE read-only triage
 nuclide re triage /bin/sh --json
 
-# Audit an MCP configuration JSON file or directory
+# MCP firewall audit and KEVLAR proxy launch command
 nuclide firewall audit /path/to/mcp_config.json --json
-
-# Generate a fail-closed KEVLAR stdio proxy launch command
 nuclide firewall proxy-cmd --mode strict -- python3 my_mcp_server.py
 
-# Initialize, populate, verify, and export a SHA-384 forensic case ledger
+# SHA-384 forensic case ledger
 nuclide case init ./demo-case --title "Binary and MCP Investigation"
 nuclide case add ./demo-case --artifact /bin/sh --category binary_sample
 nuclide case add ./demo-case --event re_triage --summary "Verified ELF64 header checksum"
 nuclide case verify ./demo-case
 nuclide case export ./demo-case --format md --output ./demo-case/report.md
 
-# Scan a codebase for CNSA 2.0 compliance and emit CycloneDX 1.5 CBOM or SARIF 2.1.0
+# CNSA 2.0 crypto scan (CBOM / SARIF)
 nuclide crypto scan ./src --format cbom --output ./cbom.json
 nuclide crypto scan ./src --format sarif --output ./results.sarif
 
-# Evaluate Operational Metacognition Kloster A_tau(p) and K_phi(p) routing gate
+# Kloster metacognition gate
 nuclide gate eval --probs 0.78,0.14,0.08 --tau 0.05 --json
 ```
 
-## Offline Ed25519 Licensing (Zero Telemetry)
+## Zoe Local-First Research Lab Vault (`nuclide lab`)
 
-Nuclide Workbench verifies commercial license files (`.lic`) strictly offline using Ed25519 signatures over canonical sorted-key JSON payloads. Zero network requests or license phone-home checks exist anywhere in the codebase.
-
-- Tiers: `community` (built-in local default), `pro`, `team`, `enterprise`.
-- Search order: `NUCLIDE_LICENSE_PATH`, `~/.config/nuclide-workbench/license.lic`, `./nuclide.lic`, then built-in `community`.
-- Verification supports both `cryptography` and an embedded pure-Python RFC 8032 Ed25519 fallback for air-gapped Python stdlib environments.
+Isolates per-researcher working directories (Honeycomb Cells) locally on disk with `0600` protected-term and token vaults (`local_first=True`, `silent_cloud_upload=False`, `cross_cell_read=False`). Sister Mono `(2,-1)` scans text before any external AI handoff or cross-cell roundtable, replacing biological sequences (FASTA headers, nucleotide/peptide runs, CRISPR guides), chemical identifiers (`InChI`, `InChIKey`, `CHEMBL`, internal compound/plate/well/assay/lot codes), IRB/clinical IDs, NIH/NSF grants, emails, workstation paths, API keys, and custom protected terms with reversible placeholders. Approved handoffs write a SHA-384 egress receipt containing zero raw IP; external replies are re-hydrated back to real local terms strictly offline.
 
 ```bash
-# Founder workflow (keys are stored strictly outside this repository in ~/.config/nuclide-founder/)
-python3 scripts/nuclide_keygen.py init
-python3 scripts/nuclide_keygen.py sign \
-  --customer "Example Security Team" \
-  --tier pro \
-  --seats 5 \
-  --days 365 \
-  --output /tmp/example_pro.lic
+# 1. Initialize lab vault and SHA-384 egress ledger
+nuclide lab init ./demo-lab --name "Independent Research Institute"
 
-# Offline verification via CLI
+# 2. Register lab-wide or cell-local protected terms (stored mode 0600)
+nuclide lab protect ./demo-lab --term "GENE-NOVEL-42" --term "Independent Research Institute"
+
+# 3. Create isolated researcher cells (deterministic 0-token 9-Sister routing; Mono always verifier)
+nuclide lab cell create ./demo-lab genomics-01 \
+  --researcher "Researcher Alpha" \
+  --project "CRISPR sequence assay screening" \
+  --focus "preclinical genomics"
+nuclide lab cell create ./demo-lab stats-02 \
+  --researcher "Researcher Beta" \
+  --project "Kloster statistical calibration"
+nuclide lab cell list ./demo-lab
+
+# 4. Distill Mono-sanitized summaries across 2+ cells into a Lab Roundtable
+nuclide lab roundtable ./demo-lab sync-01 \
+  --cells genomics-01,stats-02 \
+  --topic "Assay variance review" \
+  --note "genomics-01=Screened GENE-NOVEL-42 against CMPD-8841." \
+  --note "stats-02=Verified variance under IRB-2026-0412."
+
+# 5. Scan, tokenize, and approve a selective cloud handoff (zero raw IP logged)
+nuclide lab handoff ./demo-lab \
+  --cell genomics-01 \
+  --target anthropic \
+  --text "Evaluate GENE-NOVEL-42 with CMPD-8841 under IRB-2026-0412." \
+  --approve --approver "Researcher Alpha"
+
+# 6. Re-hydrate an external AI response strictly offline (network_calls=0)
+nuclide lab rehydrate ./demo-lab \
+  --cell genomics-01 \
+  --handoff-id <HANDOFF_ID> \
+  --text "Run titration for [LAB_TERM_001] with [CHEM_001]."
+
+# 7. Verify SHA-384 egress ledger integrity and 0600 vault permissions
+nuclide lab audit ./demo-lab
+```
+
+GUI Tab 5 (`Lab Vault & Handoff`) exposes local loopback endpoints `POST /api/lab/handoff/preview` and `POST /api/lab/handoff/rehydrate` with an interactive synthetic lab sample (`GENE-NOVEL-42`, `CMPD-8841`, `IRB-2026-0412`, synthetic FASTA, `/home/researcher/assay_plate7.csv`).
+
+## Offline Ed25519 Licensing
+
+Commercial `.lic` files verify offline via Ed25519 over canonical sorted-key JSON (`cryptography` or pure-Python RFC 8032 fallback).
+
+- Tiers: `community` (default), `pro`, `team`, `enterprise`.
+- Lookup order: `NUCLIDE_LICENSE_PATH`, `~/.config/nuclide-workbench/license.lic`, `./nuclide.lic`, then `community`.
+
+```bash
+python3 scripts/nuclide_keygen.py init
+python3 scripts/nuclide_keygen.py sign --customer "Example Team" --tier pro --seats 5 --days 365 --output /tmp/example_pro.lic
 nuclide license status
 nuclide license verify /tmp/example_pro.lic
 ```
 
 ## Environment Variable Overrides
-
-Sibling engine discovery checks standard paths and supports explicit overrides when running in custom or air-gapped layouts:
 
 - `NUCLIDE_ABLATION_PATH` (default `/home/cowboy/research/ablation`)
 - `NUCLIDE_KEVLAR_PATH` (default `/home/cowboy/kevlar`)
@@ -103,28 +134,19 @@ Sibling engine discovery checks standard paths and supports explicit overrides w
 - `NUCLIDE_CRYPTOGATE_PATH` (default `/home/cowboy/research/nuclide-cryptogate`)
 - `NUCLIDE_METACOG_GATE_PATH` (default `/home/cowboy/zoe-metacog-gate`)
 - `NUCLIDE_ZOE_AZA_PATH` (default `/home/cowboy/zoe-aza`)
-- `NUCLIDE_LICENSE_PATH` (active `.lic` file override)
-- `NUCLIDE_LICENSE_PUBKEY_B64` / `NUCLIDE_LICENSE_PUBKEY_PATH` (enterprise air-gap public key override)
+- `NUCLIDE_LICENSE_PATH`
+- `NUCLIDE_LICENSE_PUBKEY_B64` / `NUCLIDE_LICENSE_PUBKEY_PATH`
 
-## Deterministic Offline Release Packaging
-
-Build a bit-for-bit reproducible offline archive (`dist/` is gitignored and never pushed to source control):
-
-```bash
-python3 scripts/package_release.py
-(cd dist && sha256sum -c SHA256SUMS.release)
-```
-
-## Verification Suite
+## Offline Release Packaging & Tests
 
 ```bash
 python3 -m pytest -v
 nuclide gui --self-test
+python3 scripts/package_release.py
+(cd dist && sha256sum -c SHA256SUMS.release)
 ```
 
-## Constitutional & Operational Notice
-
-Nuclide Workbench is advisory computational security and research tooling only:
+## Constitutional Invariants
 
 - `advisory_only=True`
 - `clinical_action_authorized=False`
@@ -135,5 +157,3 @@ Nuclide Workbench is advisory computational security and research tooling only:
 - `l5_agi_qualified=False`
 - `telemetry_enabled=False`
 - `offline_first=True`
-
-All binary triage operations are strictly read-only and never execute inspected files.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Deterministic offline release packager for Nuclide Workbench v1.0.0.
+"""Deterministic offline release packager for Nuclide Workbench v1.1.0.
 
-Builds dist/nuclide-workbench-1.0.0-offline.tar.gz with normalized POSIX tar
+Builds dist/nuclide-workbench-1.1.0-offline.tar.gz with normalized POSIX tar
 headers (sorted file order, uid=0/gid=0, fixed mtime, gzip mtime=0) and seals
 it with dist/SHA256SUMS.release. Never includes private keys, .lic files, or
 git metadata.

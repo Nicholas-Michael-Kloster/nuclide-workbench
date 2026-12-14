@@ -1,10 +1,10 @@
-"""Nuclide Workbench v1.0.0 unified offline security platform."""
+"""Nuclide Workbench v1.1.0 offline security and local-first research platform."""
 
 from __future__ import annotations
 
 from typing import Final
 
-__version__: Final[str] = "1.0.0"
+__version__: Final[str] = "1.1.0"
 PRODUCT_NAME: Final[str] = "Nuclide Workbench"
 VENDOR_NAME: Final[str] = "Nuclide Research"
 

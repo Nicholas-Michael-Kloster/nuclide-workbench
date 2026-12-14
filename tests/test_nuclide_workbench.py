@@ -1,4 +1,4 @@
-"""Comprehensive verification suite for Nuclide Workbench v1.0.0."""
+"""Verification suite for Nuclide Workbench v1.1.0."""
 
 from __future__ import annotations
 
@@ -31,6 +31,20 @@ from nuclide_workbench.firewall_audit import (
     build_kevlar_launch_cmd,
 )
 from nuclide_workbench.gui_server import create_server, run_gui_self_test
+from nuclide_workbench.lab_vault import (
+    NINE_SISTERS_ROSTER,
+    add_protected_terms,
+    approve_handoff,
+    create_cell,
+    create_roundtable,
+    init_lab,
+    list_cells,
+    prepare_handoff,
+    rehydrate_response,
+    route_lab_cell_sisters,
+    scan_and_redact,
+    verify_lab_egress,
+)
 from nuclide_workbench.license import (
     load_active_license,
     verify_license_data,
@@ -416,6 +430,9 @@ def test_gui_refuses_non_loopback_and_passes_self_test(tmp_path: Path) -> None:
 
     report = run_gui_self_test()
     assert report["passed"] is True
+    assert len(report["checks"]) == 15
+    assert report["checks"]["api_lab_handoff_ok"] is True
+    assert report["checks"]["api_lab_rehydrate_ok"] is True
     for check_name, passed in report["checks"].items():
         assert passed is True, f"GUI self-test check failed: {check_name}"
 
@@ -477,7 +494,467 @@ def test_deterministic_release_packager(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 9. Constitutional & Repository Hygiene Checks
+# 9. Zoe Local-First Research Lab Vault & Selective Cloud Handoff Tests
+# ---------------------------------------------------------------------------
+def test_lab_init_cells_and_nine_sister_routing(tmp_path: Path) -> None:
+    assert len(NINE_SISTERS_ROSTER) == 9
+    lab_dir = tmp_path / "lab_vault"
+    init_res = init_lab(lab_dir, name="Independent Research Institute")
+    assert init_res["network_calls"] == 0
+    assert (lab_dir / "lab_manifest.json").is_file()
+    assert (lab_dir / "egress_ledger" / "case.json").is_file()
+    assert stat.S_IMODE((lab_dir / "protected_terms.json").stat().st_mode) == 0o600
+
+    # Deterministic 0-token domain routing across all specialist sisters, Mono always verifier.
+    assert route_lab_cell_sisters("CRISPR assay sequence screening", "preclinical botanical")["lead"] == "flora"
+    assert route_lab_cell_sisters("3D volumetric microscopy mesh", "spatial lattice")["lead"] == "tetra"
+    assert route_lab_cell_sisters("Kloster calibration statistics", "bayesian regression")["lead"] == "sage"
+    assert route_lab_cell_sisters("Fluorescence spectral optics", "470nm confocal")["lead"] == "lumen"
+    assert route_lab_cell_sisters("Manuscript figures and vector layouts", "svg diagram")["lead"] == "gemma"
+    assert route_lab_cell_sisters("Linux workstation GPU daemon", "hardware instrument")["lead"] == "tosi"
+    assert route_lab_cell_sisters("Offline safe-mode tracker", "air-gap notebook")["lead"] == "eliza"
+    default_route = route_lab_cell_sisters("General coordination", "")
+    assert default_route["lead"] == "zoe"
+    assert default_route["verifier"] == "mono"
+    assert default_route["verifier_coords"] == [2, -1]
+    assert default_route["tokens_used"] == 0
+
+    cell_a = create_cell(
+        lab_dir,
+        "genomics-cell-01",
+        researcher="Researcher Alpha",
+        project="Preclinical CRISPR sequence assay",
+        focus="wet-lab genomics",
+    )
+    assert cell_a["cell"]["sister_assignment"]["lead"] == "flora"
+    assert cell_a["cell"]["sister_assignment"]["verifier"] == "mono"
+    assert cell_a["cell"]["isolation_policy"] == {
+        "local_first": True,
+        "silent_cloud_upload": False,
+        "telemetry_enabled": False,
+        "cross_cell_read": False,
+    }
+    assert stat.S_IMODE((lab_dir / "cells" / "genomics-cell-01" / "token_vault.json").stat().st_mode) == 0o600
+    assert stat.S_IMODE((lab_dir / "cells" / "genomics-cell-01" / "protected_terms.json").stat().st_mode) == 0o600
+
+    create_cell(
+        lab_dir,
+        "imaging-cell-02",
+        researcher="Researcher Beta",
+        project="3D volumetric microscopy mesh reconstruction",
+        focus="spatial imaging",
+    )
+    listing = list_cells(lab_dir)
+    assert listing["cell_count"] == 2
+    slugs = [c["cell_slug"] for c in listing["cells"]]
+    assert slugs == ["genomics-cell-01", "imaging-cell-02"]
+
+
+def test_sister_mono_scanner_all_categories_and_zero_false_positives() -> None:
+    # Build synthetic credentials dynamically so static secret scanners see zero literals.
+    synth_api_key = "sk-lab-" + ("9" * 20)
+    synth_gh_key = "ghp_" + ("A" * 24)
+    synth_peptide = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEV"
+    synth_dna = "ATGGCTAGCTAGCTAGCTAGCTAA"
+    synth_crispr = "GCTAGCTAGCTAGCTAGCTA-AGG"
+    synth_inchi = "InChI=1S/C8H10N4O2/c1-10-4-9-6-5(10)7(13)12(3)8(14)11(6)2/h4H,1-3H3"
+    synth_inchikey = "RYYVLZVUVIJVGH-UHFFFAOYSA-N"
+
+    raw_text = "\n".join(
+        [
+            "Note for Independent Research Institute on GENE-NOVEL-42 and GENE-NOVEL-42-ALPHA.",
+            ">GENE-NOVEL-42_CDS",
+            synth_dna,
+            f"Guide: {synth_crispr}",
+            f"Peptide: {synth_peptide}",
+            f"Compound CMPD-8841 (CHEMBL25, PLATE-07, WELL-B12) {synth_inchi} {synth_inchikey}",
+            "Protocol IRB-2026-0412 trial NCT04512345 record MRN-884210 specimen SAMPLE_2026_09",
+            f"Grant R01CA248192 and NSF-2345678 contact alpha@independent-lab.example",
+            r"Files: /home/researcher/assay_plate7.csv and C:\labdata\plate7.csv",
+            f"Tokens: {synth_api_key} {synth_gh_key}",
+            "Normal prose: well-known method, sample output, patient safety review.",
+        ]
+    )
+
+    res = scan_and_redact(
+        raw_text,
+        protected_terms=["GENE-NOVEL-42", "GENE-NOVEL-42-ALPHA", "Independent Research Institute"],
+    )
+    assert res["residual_hits"] == 0
+    assert res["network_calls"] == 0
+    assert res["sister_verifier"] == "mono (2,-1)"
+
+    sanitized = res["sanitized_text"]
+    for secret_str in (
+        "Independent Research Institute",
+        "GENE-NOVEL-42",
+        "GENE-NOVEL-42-ALPHA",
+        ">GENE-NOVEL-42_CDS",
+        synth_dna,
+        synth_crispr,
+        synth_peptide,
+        "CMPD-8841",
+        "CHEMBL25",
+        "PLATE-07",
+        "WELL-B12",
+        synth_inchi,
+        synth_inchikey,
+        "IRB-2026-0412",
+        "NCT04512345",
+        "MRN-884210",
+        "SAMPLE_2026_09",
+        "R01CA248192",
+        "NSF-2345678",
+        "alpha@independent-lab.example",
+        "/home/researcher/assay_plate7.csv",
+        r"C:\labdata\plate7.csv",
+        synth_api_key,
+        synth_gh_key,
+    ):
+        assert secret_str not in sanitized, f"Sensitive value leaked into sanitized text: {secret_str}"
+        # Raw secrets must never appear inside redaction audit records either.
+        assert secret_str not in json.dumps(res["redactions"])
+
+    # Normal English prose must remain untouched.
+    assert "well-known method" in sanitized
+    assert "sample output" in sanitized
+    assert "patient safety review" in sanitized
+
+    cats = set(res["category_counts"].keys())
+    assert {
+        "BIO_SEQUENCE",
+        "CHEM_IDENTIFIER",
+        "CLINICAL_OR_IRB",
+        "GRANT_OR_ADMIN",
+        "CUSTOM_PROTECTED_TERM",
+    }.issubset(cats)
+
+
+def test_lab_handoff_approval_rehydrate_roundtable_and_tamper_detection(tmp_path: Path) -> None:
+    lab_dir = tmp_path / "secure_lab"
+    init_lab(lab_dir, name="Independent Research Institute")
+    add_protected_terms(lab_dir, ["GENE-NOVEL-42", "Independent Research Institute"])
+
+    create_cell(
+        lab_dir,
+        "cell-alpha",
+        researcher="Researcher Alpha",
+        project="Preclinical sequence assays",
+        focus="genomics",
+    )
+    create_cell(
+        lab_dir,
+        "cell-beta",
+        researcher="Researcher Beta",
+        project="Statistical calibration",
+        focus="kloster biostatistics",
+    )
+    add_protected_terms(lab_dir, ["CODENAME-ORBIT-9"], cell_slug="cell-alpha")
+    assert stat.S_IMODE((lab_dir / "cells" / "cell-alpha" / "protected_terms.json").stat().st_mode) == 0o600
+
+    draft = (
+        "Cell study on GENE-NOVEL-42 and CODENAME-ORBIT-9 with CMPD-8841 under IRB-2026-0412.\n"
+        ">GENE-NOVEL-42_ORF\n"
+        "ATGGCTAGCTAGCTAGCTAGCTAA\n"
+        "Source: /home/researcher/assay_plate7.csv"
+    )
+    pending = prepare_handoff(
+        lab_dir,
+        "cell-alpha",
+        draft,
+        target_provider="anthropic",
+        approve=False,
+    )
+    assert pending["status"] == "PENDING_APPROVAL"
+    assert pending["residual_hits"] == 0
+    assert pending["raw_ip_transmitted"] is False
+    assert "GENE-NOVEL-42" not in pending["sanitized_text"]
+    assert "CODENAME-ORBIT-9" not in pending["sanitized_text"]
+    assert "CMPD-8841" not in pending["sanitized_text"]
+
+    # Step 2 explicit approval records SHA-384 egress receipt with zero raw IP.
+    approved = approve_handoff(lab_dir, "cell-alpha", pending["handoff_id"], approver="PI Alpha")
+    assert approved["status"] == "APPROVED"
+    assert approved["egress_ledger_entry_hash"]
+    assert approved["ledger_entry"]["payload"]["raw_ip_transmitted"] is False
+    assert approved["ledger_entry"]["payload"]["sister_verifier"] == "mono (2,-1)"
+
+    # Verify zero raw secret strings exist anywhere inside egress_ledger/.
+    ledger_dump = ""
+    for fpath in (lab_dir / "egress_ledger").rglob("*"):
+        if fpath.is_file():
+            ledger_dump += fpath.read_text(encoding="utf-8")
+    for sensitive in (
+        "GENE-NOVEL-42",
+        "CODENAME-ORBIT-9",
+        "CMPD-8841",
+        "IRB-2026-0412",
+        "ATGGCTAGCTAGCTAGCTAGCTAA",
+        "/home/researcher/assay_plate7.csv",
+    ):
+        assert sensitive not in ledger_dump, f"Raw IP leaked into egress_ledger: {sensitive}"
+
+    # Local offline re-hydration restores original terms accurately.
+    by_cat = {}
+    for r in approved["redactions"]:
+        by_cat.setdefault(r["category"], []).append(r["placeholder"])
+    term_ph = by_cat["CUSTOM_PROTECTED_TERM"][0]
+    chem_ph = by_cat["CHEM_IDENTIFIER"][0]
+    seq_ph = by_cat["BIO_SEQUENCE"][1]
+    external_reply = (
+        f"Recommend assaying {term_ph} against {chem_ph} and validating amplicon {seq_ph} "
+        "alongside unknown [LAB_TERM_999]."
+    )
+    rehydrated = rehydrate_response(lab_dir, "cell-alpha", approved["handoff_id"], external_reply)
+    assert rehydrated["network_calls"] == 0
+    assert rehydrated["restored_count"] == 3
+    assert "GENE-NOVEL-42" in rehydrated["rehydrated_text"]
+    assert "CMPD-8841" in rehydrated["rehydrated_text"]
+    assert "ATGGCTAGCTAGCTAGCTAGCTAA" in rehydrated["rehydrated_text"]
+    assert rehydrated["unresolved_tokens"] == ["[LAB_TERM_999]"]
+
+    # Cross-cell isolation: cell-beta cannot rehydrate cell-alpha's handoff.
+    with pytest.raises(FileNotFoundError):
+        rehydrate_response(lab_dir, "cell-beta", approved["handoff_id"], external_reply)
+
+    # Deterministic token reuse across handoffs in the same cell.
+    second = prepare_handoff(
+        lab_dir,
+        "cell-alpha",
+        "Follow-up on GENE-NOVEL-42 and CMPD-8841.",
+        target_provider="openai",
+        approve=False,
+    )
+    second_phs = {r["category"]: r["placeholder"] for r in second["redactions"]}
+    assert second_phs["CUSTOM_PROTECTED_TERM"] == term_ph
+    assert second_phs["CHEM_IDENTIFIER"] == chem_ph
+
+    # Fail-closed approval gate: refuse approval if sanitized text contains residual sensitive IP.
+    second_path = Path(second["handoff_path"])
+    mutated_doc = json.loads(second_path.read_text(encoding="utf-8"))
+    mutated_doc["sanitized_text"] = "Unredacted leak: GENE-NOVEL-42"
+    second_path.write_text(json.dumps(mutated_doc, indent=2), encoding="utf-8")
+    with pytest.raises(ValueError, match="residual sensitive spans"):
+        approve_handoff(lab_dir, "cell-alpha", second["handoff_id"], approver="PI Alpha")
+
+    # Roundtable rejects fewer than 2 distinct cells.
+    with pytest.raises(ValueError, match="at least 2 distinct cells"):
+        create_roundtable(lab_dir, "bad-rt", ["cell-alpha"], "Invalid single-cell roundtable")
+
+    # Lab Roundtable strips raw IP from all participating cell snippets before merge.
+    rt = create_roundtable(
+        lab_dir,
+        "weekly-sync-01",
+        ["cell-alpha", "cell-beta"],
+        "Cross-cell assay variance review",
+        notes_by_cell={
+            "cell-alpha": "Observed IC50 shift for CODENAME-ORBIT-9 with CMPD-8841 on ATGGCTAGCTAGCTAGCTAGCTAA.",
+            "cell-beta": "Calibration complete on /home/researcher/stats_table.csv for IRB-2026-0412.",
+        },
+    )
+    rt_md = Path(rt["markdown_path"]).read_text(encoding="utf-8")
+    rt_json_text = Path(rt["json_path"]).read_text(encoding="utf-8")
+    for raw_ip in (
+        "CODENAME-ORBIT-9",
+        "CMPD-8841",
+        "ATGGCTAGCTAGCTAGCTAGCTAA",
+        "/home/researcher/stats_table.csv",
+        "IRB-2026-0412",
+    ):
+        assert raw_ip not in rt_md
+        assert raw_ip not in rt_json_text
+    assert "\u2014" not in rt_md
+
+    # Egress verification passes cleanly before tampering.
+    audit_ok = verify_lab_egress(lab_dir)
+    assert audit_ok["valid"] is True
+    assert audit_ok["egress_event_count"] == 1
+    assert audit_ok["approved_handoffs"] == 1
+    assert audit_ok["vault_permissions_ok"] is True
+
+    # Tamper detection on egress_ledger/ledger.jsonl.
+    ledger_file = lab_dir / "egress_ledger" / "ledger.jsonl"
+    tampered = ledger_file.read_text(encoding="utf-8").replace("PI Alpha", "Tampered Actor")
+    ledger_file.write_text(tampered, encoding="utf-8")
+    audit_bad = verify_lab_egress(lab_dir)
+    assert audit_bad["valid"] is False
+    assert any("SHA-384 entry_hash tamper detected" in err for err in audit_bad["errors"])
+
+
+def test_cli_lab_workflow_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lab_dir = tmp_path / "cli_lab"
+    assert cli_main(["lab", "init", str(lab_dir), "--name", "Independent Research Institute"]) == 0
+    capsys.readouterr()
+
+    assert cli_main(["lab", "protect", str(lab_dir), "--term", "GENE-NOVEL-42", "--term", "Project Horizon"]) == 0
+    prot_out = json.loads(capsys.readouterr().out)
+    assert prot_out["total_terms"] == 2
+
+    assert (
+        cli_main(
+            [
+                "lab",
+                "cell",
+                "create",
+                str(lab_dir),
+                "genomics-01",
+                "--researcher",
+                "Researcher Alpha",
+                "--project",
+                "CRISPR assay sequence bench",
+                "--focus",
+                "preclinical genomics",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    assert (
+        cli_main(
+            [
+                "lab",
+                "cell",
+                "create",
+                str(lab_dir),
+                "stats-02",
+                "--researcher",
+                "Researcher Beta",
+                "--project",
+                "Kloster calibration statistics",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    assert cli_main(["lab", "cell", "list", str(lab_dir)]) == 0
+    list_out = json.loads(capsys.readouterr().out)
+    assert list_out["cell_count"] == 2
+
+    assert (
+        cli_main(
+            [
+                "lab",
+                "roundtable",
+                str(lab_dir),
+                "sync-01",
+                "--cells",
+                "genomics-01,stats-02",
+                "--topic",
+                "Preclinical assay sync",
+                "--note",
+                "genomics-01=Screened GENE-NOVEL-42 against CMPD-8841.",
+                "--note",
+                "stats-02=Verified variance under IRB-2026-0412.",
+            ]
+        )
+        == 0
+    )
+    rt_out = json.loads(capsys.readouterr().out)
+    assert rt_out["roundtable"]["residual_hits"] == 0
+    assert rt_out["roundtable"]["total_redactions"] >= 3
+
+    assert (
+        cli_main(
+            [
+                "lab",
+                "handoff",
+                str(lab_dir),
+                "--cell",
+                "genomics-01",
+                "--target",
+                "anthropic",
+                "--text",
+                "Evaluate GENE-NOVEL-42 with CMPD-8841 on /home/researcher/assay_plate7.csv.",
+                "--approve",
+                "--approver",
+                "Researcher Alpha",
+            ]
+        )
+        == 0
+    )
+    hnd_out = json.loads(capsys.readouterr().out)
+    assert hnd_out["status"] == "APPROVED"
+    assert hnd_out["residual_hits"] == 0
+    assert "GENE-NOVEL-42" not in hnd_out["sanitized_text"]
+
+    hid = hnd_out["handoff_id"]
+    placeholders = [r["placeholder"] for r in hnd_out["redactions"]]
+    assert (
+        cli_main(
+            [
+                "lab",
+                "rehydrate",
+                str(lab_dir),
+                "--cell",
+                "genomics-01",
+                "--handoff-id",
+                hid,
+                "--text",
+                f"External note: {placeholders[0]} and {placeholders[1]} require replicate titration.",
+            ]
+        )
+        == 0
+    )
+    reh_out = json.loads(capsys.readouterr().out)
+    assert reh_out["restored_count"] == 2
+    assert "GENE-NOVEL-42" in reh_out["rehydrated_text"]
+    assert "CMPD-8841" in reh_out["rehydrated_text"]
+
+    assert cli_main(["lab", "audit", str(lab_dir)]) == 0
+    aud_out = json.loads(capsys.readouterr().out)
+    assert aud_out["valid"] is True
+    assert aud_out["egress_event_count"] == 1
+
+    # Also verify --file mode for handoff + rehydrate.
+    draft_file = tmp_path / "draft.txt"
+    draft_file.write_text("Assay draft for Project Horizon with IRB-2026-0412.", encoding="utf-8")
+    assert (
+        cli_main(
+            [
+                "lab",
+                "handoff",
+                str(lab_dir),
+                "--cell",
+                "genomics-01",
+                "--target",
+                "google",
+                "--file",
+                str(draft_file),
+            ]
+        )
+        == 0
+    )
+    hnd_file_out = json.loads(capsys.readouterr().out)
+    assert hnd_file_out["status"] == "PENDING_APPROVAL"
+    assert "Project Horizon" not in hnd_file_out["sanitized_text"]
+    assert "IRB-2026-0412" not in hnd_file_out["sanitized_text"]
+
+    reply_file = tmp_path / "reply.txt"
+    reply_file.write_text(f"Confirmed protocol {hnd_file_out['redactions'][1]['placeholder']}.", encoding="utf-8")
+    assert (
+        cli_main(
+            [
+                "lab",
+                "rehydrate",
+                str(lab_dir),
+                "--cell",
+                "genomics-01",
+                "--handoff-id",
+                hnd_file_out["handoff_id"],
+                "--file",
+                str(reply_file),
+            ]
+        )
+        == 0
+    )
+    reh_file_out = json.loads(capsys.readouterr().out)
+    assert "IRB-2026-0412" in reh_file_out["rehydrated_text"]
+
+
+# ---------------------------------------------------------------------------
+# 10. Constitutional & Repository Hygiene Checks
 # ---------------------------------------------------------------------------
 def test_constitutional_invariants_and_zero_em_dashes() -> None:
     assert CONSTITUTIONAL_INVARIANTS["advisory_only"] is True
