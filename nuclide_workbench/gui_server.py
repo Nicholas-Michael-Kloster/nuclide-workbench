@@ -759,9 +759,9 @@ _SCRIPT_JS: Final[str] = """
       byId("lab-target-provider").value = "anthropic";
       byId("lab-protected-terms").value = "GENE-NOVEL-42, Independent Research Institute";
       byId("lab-raw-input").value =
-        "Target GENE-NOVEL-42 screened against CMPD-8841 under IRB-2026-0412 at Independent Research Institute.\n" +
-        ">GENE-NOVEL-42_CDS\n" +
-        "ATGGCTAGCTAGCTAGCTAGCTAA\n" +
+        "Target GENE-NOVEL-42 screened against CMPD-8841 under IRB-2026-0412 at Independent Research Institute.\\n" +
+        ">GENE-NOVEL-42_CDS\\n" +
+        "ATGGCTAGCTAGCTAGCTAGCTAA\\n" +
         "Assay table stored at /home/researcher/assay_plate7.csv (grant R01CA248192).";
       runLabPreview();
     });
