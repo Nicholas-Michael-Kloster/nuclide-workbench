@@ -218,10 +218,11 @@ html, body {
   color: var(--ink-secondary);
 }
 .kpi-value {
-  font-size: 1.25rem;
+  font-size: 1.08rem;
   font-weight: 700;
   color: var(--ink-primary);
   margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 label.field-label {
   display: block;
@@ -391,13 +392,13 @@ _SCRIPT_JS: Final[str] = """
       var pill = el("span", "badge");
       var dot = el("span", info.installed ? "pill-dot" : "pill-dot fallback");
       pill.appendChild(dot);
-      pill.appendChild(document.createTextNode(info.name + ": " + (info.installed ? info.version : "standalone")));
+      pill.appendChild(document.createTextNode((info.ascii_name || info.name) + ": " + (info.installed ? info.version : "standalone")));
       pills.appendChild(pill);
     });
 
     var abInfo = engines.ablation || {};
     byId("re-engine-meta").textContent =
-      "Engine status: " + (abInfo.installed ? ("ABLATION v" + abInfo.version + " at " + abInfo.path) : "Standalone read-only header triage") +
+      "Engine status: " + (abInfo.installed ? ("ABLATION v" + abInfo.version + " active") : "Standalone read-only header triage") +
       " | ISA coverage: " + (abInfo.isa_summary || "37+ ISAs");
   }
 
@@ -418,7 +419,9 @@ _SCRIPT_JS: Final[str] = """
       box.appendChild(el("div", "kpi-value", pair[1]));
       kpis.appendChild(box);
     });
-    byId("re-output").textContent = JSON.stringify(res, null, 2);
+    var displayRes = Object.assign({}, res);
+    delete displayRes.ablation_path;
+    byId("re-output").textContent = JSON.stringify(displayRes, null, 2);
   }
 
   function renderFirewallResult(res) {
@@ -836,7 +839,7 @@ def build_index_html() -> str:
         '    <div id="engine-pills" class="engine-pills" aria-label="Engine health"></div>\n'
         "  </header>\n"
         '  <nav class="nav-tabs" role="tablist" aria-label="Workbench domains">\n'
-        '    <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="re">Binary RE (ABL\u2200TION)</button>\n'
+        '    <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="re">Binary RE (ABLATION)</button>\n'
         '    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="firewall">MCP Firewall (KEVLAR)</button>\n'
         '    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="forensics">Forensics (CEROTTO)</button>\n'
         '    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="crypto">Crypto &amp; PQC (CryptoGate)</button>\n'
@@ -844,7 +847,7 @@ def build_index_html() -> str:
         "  </nav>\n"
         '  <main class="workspace">\n'
         '    <section id="panel-re" class="tab-panel active" role="tabpanel">\n'
-        '      <h2 class="section-head">Binary Reverse Engineering Triage (ABL\u2200TION)</h2>\n'
+        '      <h2 class="section-head">Binary Reverse Engineering Triage (ABLATION)</h2>\n'
         '      <p id="re-engine-meta" class="section-sub">Loading engine diagnostics...</p>\n'
         '      <div class="card">\n'
         '        <label class="field-label" for="re-file-path">Local binary file path (strictly read-only inspection, never executed)</label>\n'
