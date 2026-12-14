@@ -53,11 +53,17 @@ from nuclide_workbench.license import (
 from nuclide_workbench.metacog_gate import (
     accessible_volume,
     evaluate_metacog_gate,
+    evaluate_whitebox_logprobs,
     make_bandpass_ruler,
+    normalized_brier_divergence_bounds,
+    pigeonhole_top_k_exact,
+    probe_local_llm_whitebox,
     ruler_quadratic,
     ruler_quartic,
     ruler_uniform,
     sorted_knot_layer_cake,
+    top_k_accessible_volume_bounds,
+    topk_tail_safe_phi4_bounds,
 )
 from scripts.nuclide_keygen import init_keypair, sign_license
 from scripts.package_release import build_offline_release
@@ -421,6 +427,57 @@ def test_metacog_gate_exact_math_and_decisions() -> None:
     assert flat["decision"] == "ABSTAIN_AND_WIDEN"
 
 
+def test_whitebox_topk16_logprobs_gate_and_cli(capsys: pytest.CaptureFixture[str]) -> None:
+    import math
+
+    # Pigeonhole exactness at K=16, tau=0.16 (1/16 = 0.0625 < 0.16)
+    assert pigeonhole_top_k_exact(16, 0.16) is True
+    assert pigeonhole_top_k_exact(5, 0.16) is False
+
+    # Sharp unique top-16 with large residual tail p_tail = 0.25 > 0.16 -> LOCAL_COMMIT ($0)
+    head_16 = [0.60] + [0.01] * 15
+    lps_sharp = [math.log(p) for p in head_16]
+    ab = top_k_accessible_volume_bounds(head_16, tau=0.16)
+    assert ab["a_min"] == 1 and ab["a_max"] == 1 and ab["pigeonhole_exact"] is True
+
+    pb = topk_tail_safe_phi4_bounds(head_16, vocab_size=248_320)
+    assert pb["phi4_lower"] >= 0.60
+    assert pb["phi4_upper"] < 0.6001  # proves no lump-tail inflation
+
+    ref_16 = [0.95] + [0.003] * 15
+    dk_b = normalized_brier_divergence_bounds(head_16, ref_16, vocab_size=248_320)
+    assert dk_b["lipschitz_l1_constant"] == 1.0
+    assert dk_b["dk_lower"] <= dk_b["dk_upper"]
+
+    res_commit = evaluate_whitebox_logprobs(lps_sharp, tau=0.16, phi4_min=0.60, dk_max=0.24, reference_probs=ref_16)
+    assert res_commit["decision"] == "LOCAL_COMMIT"
+    assert res_commit["pigeonhole_exact"] is True
+    assert res_commit["a_tau_bounds"] == [1, 1]
+
+    # Ambiguous bimodal top-16 -> ESCALATE_MIN_CUT
+    lps_bimodal = [math.log(0.42), math.log(0.38)] + [math.log(0.01)] * 14
+    res_esc = evaluate_whitebox_logprobs(lps_bimodal, tau=0.16, phi4_min=0.60)
+    assert res_esc["decision"] == "ESCALATE_MIN_CUT"
+    assert res_esc["a_tau_bounds"] == [2, 2]
+
+    # Diffuse top-16 (all <= 0.05 < 0.16) -> ABSTAIN_AND_WIDEN
+    lps_diffuse = [math.log(0.05)] * 16
+    res_abs = evaluate_whitebox_logprobs(lps_diffuse, tau=0.16, phi4_min=0.60)
+    assert res_abs["decision"] == "ABSTAIN_AND_WIDEN"
+    assert res_abs["a_tau_bounds"] == [0, 0]
+
+    # Loopback guardrail rejects remote endpoints
+    with pytest.raises(ValueError, match="loopback"):
+        probe_local_llm_whitebox("test", base_url="https://api.openai.com/v1")
+
+    # CLI `nuclide gate logprobs --json`
+    lp_csv = ",".join(f"{lp:.10f}" for lp in lps_sharp)
+    assert cli_main(["gate", "logprobs", "--logprobs", lp_csv, "--tau", "0.16", "--json"]) == 0
+    cli_out = json.loads(capsys.readouterr().out)
+    assert cli_out["decision"] == "LOCAL_COMMIT"
+    assert cli_out["pigeonhole_exact"] is True
+
+
 # ---------------------------------------------------------------------------
 # 7. Loopback GUI Workbench & Strict CSP Tests
 # ---------------------------------------------------------------------------
@@ -430,7 +487,8 @@ def test_gui_refuses_non_loopback_and_passes_self_test(tmp_path: Path) -> None:
 
     report = run_gui_self_test()
     assert report["passed"] is True
-    assert len(report["checks"]) == 15
+    assert len(report["checks"]) == 16
+    assert report["checks"]["api_gate_logprobs_ok"] is True
     assert report["checks"]["api_lab_handoff_ok"] is True
     assert report["checks"]["api_lab_rehydrate_ok"] is True
     for check_name, passed in report["checks"].items():

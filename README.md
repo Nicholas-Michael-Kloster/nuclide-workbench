@@ -10,7 +10,7 @@ Zero external CDNs, zero telemetry, zero silent network calls.
 | **KEVLAR** | MCP stdio CDR firewall proxy and static configuration auditor | Static `mcp_config.json` auditor (`FW-001` through `FW-007`) and proxy command builder |
 | **CEROTTO** | Forensic case store | SHA-384 hash-chained append-only ledger with artifact receipt verification |
 | **CryptoGate** | CNSA 2.0 readiness, CycloneDX 1.5 CBOM, and SARIF 2.1.0 scanning | Static CNSA 2.0 rule engine emitting CycloneDX 1.5 CBOM and SARIF 2.1.0 |
-| **Metacog Gate** | Kloster `A_tau(p)` / `K_phi(p)` local-vs-escalate gate | Exact sorted-knot Lebesgue layer-cake quadrature in Python stdlib |
+| **Metacog Gate** | Kloster `A_tau(p)` / `K_phi(p)` & top-`K=16` white-box logprobs sensor | Exact sorted-knot Lebesgue layer-cake quadrature, Pigeonhole `tau >= 1/K` exactness, Schur-convex `[Phi_4_lower, Phi_4_upper]`, 1-Lipschitz normalized Brier `D_K`, and loopback `:8088` probe |
 | **Lab Vault** | Local-first research lab isolation and selective cloud handoff gate | Per-researcher Honeycomb Cells, 9-Sister deterministic routing, Sister Mono `(2,-1)` IP scanner/tokenizer, sanitized Lab Roundtables, SHA-384 egress ledger, offline response re-hydration |
 
 ## Architecture
@@ -27,7 +27,7 @@ nuclide_workbench/
   |-- firewall_audit.py   Static MCP config auditor + KEVLAR proxy command builder
   |-- case_ledger.py      CEROTTO-aligned SHA-384 hash-chained ledger + JSON/Markdown exporter
   |-- crypto_audit.py     CNSA 2.0 static scanner + CycloneDX 1.5 CBOM and SARIF 2.1.0 emitters
-  |-- metacog_gate.py     Exact A_tau(p) and sorted-knot K_phi(p) evaluator
+  |-- metacog_gate.py     Exact A_tau(p), sorted-knot K_phi(p), top-K=16 Pigeonhole/Schur-convex Phi_4 & loopback LLM probe
   |-- license.py          Offline Ed25519 license verifier (cryptography + stdlib RFC 8032 fallback)
 
 scripts/
@@ -61,8 +61,10 @@ nuclide case export ./demo-case --format md --output ./demo-case/report.md
 nuclide crypto scan ./src --format cbom --output ./cbom.json
 nuclide crypto scan ./src --format sarif --output ./results.sarif
 
-# Kloster metacognition gate
+# Kloster metacognition gate (probability vector, top-K logprobs, or live loopback :8088 probe)
 nuclide gate eval --probs 0.78,0.14,0.08 --tau 0.05 --json
+nuclide gate logprobs --logprobs -0.51,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6,-4.6 --tau 0.16 --json
+nuclide gate probe --prompt "Classify call strlen@plt in one word." --base-url http://127.0.0.1:8088 --top-k 16
 ```
 
 ## Zoe Local-First Research Lab Vault (`nuclide lab`)

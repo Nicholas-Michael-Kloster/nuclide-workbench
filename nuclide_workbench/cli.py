@@ -26,7 +26,11 @@ from .lab_vault import (
     verify_lab_egress,
 )
 from .license import load_active_license, verify_license_file
-from .metacog_gate import evaluate_metacog_gate
+from .metacog_gate import (
+    evaluate_metacog_gate,
+    evaluate_whitebox_logprobs,
+    probe_local_llm_whitebox,
+)
 
 
 def _print_json(data: dict[str, Any]) -> None:
@@ -244,6 +248,52 @@ def _cmd_gate_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_gate_logprobs(args: argparse.Namespace) -> int:
+    lps = [float(tok.strip()) for tok in args.logprobs.split(",") if tok.strip()]
+    ref = [float(tok.strip()) for tok in args.ref.split(",") if tok.strip()] if args.ref else None
+    res = evaluate_whitebox_logprobs(
+        lps,
+        tau=args.tau,
+        phi4_min=args.phi4_min,
+        dk_max=args.dk_max,
+        vocab_size=args.vocab_size,
+        reference_probs=ref,
+    )
+    if args.json:
+        _print_json(res)
+        return 0
+    print(f"Decision:     {res['decision']} (regime={res['semantic_regime']})")
+    print(
+        f"A_tau(p):     {res['a_tau_bounds']} (tau={res['tau']}, K={res['top_k']}, "
+        f"pigeonhole_exact={res['pigeonhole_exact']})"
+    )
+    print(
+        f"Phi_4(p):     [{res['phi4_lower']}, {res['phi4_upper']}] "
+        f"(width={res['phi4_bound_width']}, p_tail={res['p_tail']})"
+    )
+    if res["normalized_brier_dk"] is not None:
+        dk = res["normalized_brier_dk"]
+        print(f"D_K (Brier):  [{dk['dk_lower']}, {dk['dk_upper']}] (1-Lipschitz l1)")
+    print(f"Rationale:    {res['rationale']}")
+    return 0
+
+
+def _cmd_gate_probe(args: argparse.Namespace) -> int:
+    res = probe_local_llm_whitebox(
+        args.prompt,
+        base_url=args.base_url,
+        model=args.model,
+        top_k=args.top_k,
+        tau=args.tau,
+        phi4_min=args.phi4_min,
+        dk_max=args.dk_max,
+        max_tokens=args.max_tokens,
+        timeout_sec=args.timeout_sec,
+    )
+    _print_json(res)
+    return 0
+
+
 def _cmd_license(args: argparse.Namespace) -> int:
     if args.lic_action == "status":
         res = load_active_license()
@@ -440,6 +490,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_g_eval.add_argument("--min-confidence", type=float, default=0.60)
     p_g_eval.add_argument("--json", action="store_true")
     p_g_eval.set_defaults(func=_cmd_gate_eval)
+
+    p_g_lp = g_sub.add_parser("logprobs", help="Evaluate truncated top-K LLM logprobs with Pigeonhole & Schur-convex bounds.")
+    p_g_lp.add_argument("--logprobs", required=True, help="Comma-separated natural logprobs <= 0, e.g. -0.15,-2.5,-4.2")
+    p_g_lp.add_argument("--ref", default=None, help="Optional comma-separated static reference probabilities aligned with top-K.")
+    p_g_lp.add_argument("--tau", type=float, default=0.16)
+    p_g_lp.add_argument("--phi4-min", type=float, default=0.60)
+    p_g_lp.add_argument("--dk-max", type=float, default=0.24)
+    p_g_lp.add_argument("--vocab-size", type=int, default=248_320)
+    p_g_lp.add_argument("--json", action="store_true")
+    p_g_lp.set_defaults(func=_cmd_gate_logprobs)
+
+    p_g_probe = g_sub.add_parser("probe", help="Query local loopback LLM (e.g. Qwen4-35B-A3B :8088) with top_logprobs=16.")
+    p_g_probe.add_argument("--prompt", required=True)
+    p_g_probe.add_argument("--base-url", default="http://127.0.0.1:8088")
+    p_g_probe.add_argument("--model", default=None)
+    p_g_probe.add_argument("--top-k", type=int, default=16)
+    p_g_probe.add_argument("--tau", type=float, default=0.16)
+    p_g_probe.add_argument("--phi4-min", type=float, default=0.60)
+    p_g_probe.add_argument("--dk-max", type=float, default=0.24)
+    p_g_probe.add_argument("--max-tokens", type=int, default=16)
+    p_g_probe.add_argument("--timeout-sec", type=float, default=60.0)
+    p_g_probe.set_defaults(func=_cmd_gate_probe)
 
     # license
     p_lic = sub.add_parser("license", help="Offline Ed25519 license status and verification.")

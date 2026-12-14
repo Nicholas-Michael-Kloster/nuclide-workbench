@@ -30,7 +30,7 @@ from .engines import discover_engines, triage_binary_file
 from .firewall_audit import audit_mcp_config_data, audit_mcp_path
 from .lab_vault import SUPPORTED_TARGETS, rehydrate_with_map, scan_and_redact
 from .license import load_active_license
-from .metacog_gate import evaluate_metacog_gate
+from .metacog_gate import evaluate_metacog_gate, evaluate_whitebox_logprobs
 
 ALLOWED_LOOPBACK_HOSTS: Final[frozenset[str]] = frozenset({"127.0.0.1", "localhost", "::1"})
 MAX_BODY_BYTES: Final[int] = 2 * 1024 * 1024
@@ -1171,6 +1171,23 @@ class WorkbenchRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(result)
                 return
 
+            if route == "/api/gate/logprobs":
+                raw_lps = body.get("logprobs")
+                if not isinstance(raw_lps, list) or not raw_lps:
+                    raise ValueError("'logprobs' must be a non-empty numeric list")
+                raw_ref = body.get("reference_probs")
+                ref_probs = [float(x) for x in raw_ref] if isinstance(raw_ref, list) else None
+                result = evaluate_whitebox_logprobs(
+                    [float(x) for x in raw_lps],
+                    tau=float(body.get("tau", 0.16)),
+                    phi4_min=float(body.get("phi4_min", 0.60)),
+                    dk_max=float(body.get("dk_max", 0.24)),
+                    vocab_size=int(body.get("vocab_size", 248_320)),
+                    reference_probs=ref_probs,
+                )
+                self._send_json(result)
+                return
+
             if route == "/api/lab/handoff/preview":
                 text = str(body.get("text", ""))
                 raw_terms = body.get("protected_terms", [])
@@ -1360,6 +1377,18 @@ def run_gui_self_test() -> dict[str, Any]:
             checks["api_gate_eval_ok"] = (
                 gate_res.get("a_tau") == 3
                 and gate_res.get("decision") in ("LOCAL_EXECUTE", "ESCALATE_HIGHER_TIER", "ABSTAIN_AND_WIDEN")
+            )
+
+            import math as _math
+            lp_head = [_math.log(0.65)] + [_math.log(0.01)] * 15
+            lp_res = _post_json(
+                "/api/gate/logprobs",
+                {"logprobs": lp_head, "tau": 0.16, "phi4_min": 0.60, "vocab_size": 248320},
+            )
+            checks["api_gate_logprobs_ok"] = (
+                lp_res.get("pigeonhole_exact") is True
+                and lp_res.get("a_tau_bounds") == [1, 1]
+                and lp_res.get("decision") == "LOCAL_COMMIT"
             )
 
             lab_sample_text = (
