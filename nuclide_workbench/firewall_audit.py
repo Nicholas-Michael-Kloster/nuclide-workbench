@@ -410,6 +410,7 @@ def audit_mcp_config_data(
             if not wrapped_in_kevlar:
                 proxy_cmd = build_kevlar_launch_cmd(full_cmd, mode="strict")
                 proxy_str = " ".join(shlex.quote(tok) for tok in proxy_cmd)
+                portable_cmd = " ".join(shlex.quote(tok) for tok in ["nuclide", "firewall", "wrap", "--mode", "strict", "--", *full_cmd])
                 kevlar_commands[name] = proxy_str
                 findings.append(
                     FirewallFinding(
@@ -420,7 +421,7 @@ def audit_mcp_config_data(
                         title="MCP stdio server not wrapped by KEVLAR CDR proxy",
                         detail=f"Server '{name}' runs directly without fail-closed JSON-RPC inspection.",
                         evidence=command_raw,
-                        remediation=f"Wrap stdio transport with KEVLAR: {proxy_str}",
+                        remediation=f"Wrap stdio transport with KEVLAR: {portable_cmd}",
                     )
                 )
 
