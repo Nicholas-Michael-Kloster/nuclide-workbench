@@ -146,6 +146,10 @@ python3 scripts/package_release.py
 (cd dist && sha256sum -c SHA256SUMS.release)
 ```
 
+## Presentation Deck
+
+- `docs/Nuclide_Workbench_Complete_Walkthrough.pptx` - 14-slide 16:9 widescreen walkthrough covering all 6 unified engines, Zoe Lab Vault local redaction, Dorothy 3D Brain Observatory, Zoe Desktop and Mobile extras, commercial pricing, Stripe activation, and `nuclide-research.com` (`v47`). Verified via `meta_validate_pptx_deck` (`14/14` slides, `0` em dashes, constitutional invariants verified).
+
 ## Constitutional Invariants
 
 - `advisory_only=True`
